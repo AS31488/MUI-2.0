@@ -10,7 +10,7 @@ const plusJakartaSans = Plus_Jakarta_Sans({
 });
 
 export const metadata = {
-  title: 'MUI Music - Audio Streaming',
+  title: 'MUI Music',
   description: 'Audio-only music player powered by Next.js and YouTube API',
 };
 
@@ -21,7 +21,7 @@ export default function RootLayout({ children }) {
       className={plusJakartaSans.variable}
       suppressHydrationWarning
     >
-      <body className="min-h-screen bg-zinc-50 font-sans text-zinc-900 antialiased transition-colors dark:bg-zinc-950 dark:text-zinc-100">
+      <body className="min-h-screen bg-white font-sans text-[#0f0f0f] antialiased transition-colors dark:bg-[#0f0f0f] dark:text-[#f1f1f1]">
         <ThemeProvider>{children}</ThemeProvider>
       </body>
     </html>

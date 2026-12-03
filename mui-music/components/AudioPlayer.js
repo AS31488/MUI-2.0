@@ -1,10 +1,24 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Play, Pause, SkipBack, SkipForward, Volume2, VolumeX } from 'lucide-react';
+import {
+  Play,
+  Pause,
+  SkipBack,
+  SkipForward,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 
-export default function AudioPlayer({ currentTrack, onNext, onPrev, hasNext, hasPrev }) {
+export default function AudioPlayer({
+  currentTrack,
+  onNext,
+  onPrev,
+  hasNext,
+  hasPrev,
+}) {
   const playerRef = useRef(null);
+  const onNextRef = useRef(onNext);
   const [isReady, setIsReady] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -12,7 +26,11 @@ export default function AudioPlayer({ currentTrack, onNext, onPrev, hasNext, has
   const [volume, setVolume] = useState(80);
   const [isMuted, setIsMuted] = useState(false);
 
-  // Load YouTube IFrame API script once
+  // Keep latest onNext callback inside YouTube iframe event listener
+  useEffect(() => {
+    onNextRef.current = onNext;
+  }, [onNext]);
+
   useEffect(() => {
     if (window.YT && window.YT.Player) {
       initPlayer();
@@ -51,7 +69,6 @@ export default function AudioPlayer({ currentTrack, onNext, onPrev, hasNext, has
           setIsReady(true);
         },
         onStateChange: (e) => {
-          // 1 = PLAYING, 2 = PAUSED, 0 = ENDED
           if (e.data === 1) {
             setIsPlaying(true);
             setDuration(e.target.getDuration() || 0);
@@ -59,14 +76,13 @@ export default function AudioPlayer({ currentTrack, onNext, onPrev, hasNext, has
             setIsPlaying(false);
           } else if (e.data === 0) {
             setIsPlaying(false);
-            if (onNext) onNext();
+            if (onNextRef.current) onNextRef.current();
           }
         },
       },
     });
   };
 
-  // Load new song ID whenever currentTrack changes
   useEffect(() => {
     if (isReady && playerRef.current && currentTrack?.id) {
       setCurrentTime(0);
@@ -74,7 +90,6 @@ export default function AudioPlayer({ currentTrack, onNext, onPrev, hasNext, has
     }
   }, [currentTrack, isReady]);
 
-  // Update playback progress bar
   useEffect(() => {
     if (!isPlaying) return;
     const interval = setInterval(() => {
@@ -128,9 +143,11 @@ export default function AudioPlayer({ currentTrack, onNext, onPrev, hasNext, has
     return `${m}:${s < 10 ? '0' : ''}${s}`;
   };
 
+  const progressPct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
+
   return (
     <>
-      {/* Hidden off-screen YouTube iframe (audio-only experience, no video shown) */}
+      {/* Hidden off-screen YouTube audio engine */}
       <div
         aria-hidden="true"
         className="pointer-events-none fixed -left-[9999px] top-0 h-px w-px overflow-hidden opacity-0"
@@ -138,73 +155,96 @@ export default function AudioPlayer({ currentTrack, onNext, onPrev, hasNext, has
         <div id="yt-audio-only-engine" />
       </div>
 
-      {/* Bottom Audio Bar */}
       {currentTrack && (
-        <div className="fixed bottom-0 left-0 right-0 z-30 border-t border-zinc-200 bg-white/95 px-4 py-3 backdrop-blur dark:border-zinc-800 dark:bg-zinc-900/95">
-          <div className="mx-auto flex max-w-6xl flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            {/* Track Info */}
+        <div className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md dark:bg-[#212121]/95">
+          {/* Full-width top-edge YouTube Red-Magenta progress scrubber */}
+          <div className="group relative h-1 w-full cursor-pointer bg-black/10 transition-all hover:h-1.5 dark:bg-white/15">
+            <div
+              className="pointer-events-none h-full bg-gradient-to-r from-[#ff0033] to-[#ff0066]"
+              style={{ width: `${progressPct}%` }}
+            />
+            <div
+              className="pointer-events-none absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#ff0033] opacity-0 shadow transition-opacity group-hover:opacity-100"
+              style={{ left: `${progressPct}%` }}
+            />
+            <input
+              type="range"
+              min={0}
+              max={duration || 100}
+              value={currentTime}
+              onChange={handleSeek}
+              aria-label="Seek track"
+              className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+            />
+          </div>
+
+          <div className="flex h-[72px] items-center justify-between gap-4 px-4 sm:px-6">
+            {/* Left: Transport Controls & Timestamp */}
             <div className="flex items-center gap-3 sm:w-1/3">
+              <button
+                onClick={onPrev}
+                disabled={!hasPrev}
+                aria-label="Previous track"
+                className="flex h-9 w-9 items-center justify-center rounded-full text-[#0f0f0f] transition hover:bg-black/10 disabled:opacity-30 dark:text-white dark:hover:bg-white/10"
+              >
+                <SkipBack className="h-5 w-5 fill-current" />
+              </button>
+
+              <button
+                onClick={togglePlay}
+                aria-label={isPlaying ? 'Pause' : 'Play'}
+                className="flex h-10 w-10 items-center justify-center rounded-full text-[#0f0f0f] transition hover:bg-black/10 dark:text-white dark:hover:bg-white/10"
+              >
+                {isPlaying ? (
+                  <Pause className="h-6 w-6 fill-current" />
+                ) : (
+                  <Play className="ml-0.5 h-6 w-6 fill-current" />
+                )}
+              </button>
+
+              <button
+                onClick={onNext}
+                disabled={!hasNext}
+                aria-label="Next track"
+                className="flex h-9 w-9 items-center justify-center rounded-full text-[#0f0f0f] transition hover:bg-black/10 disabled:opacity-30 dark:text-white dark:hover:bg-white/10"
+              >
+                <SkipForward className="h-5 w-5 fill-current" />
+              </button>
+
+              <span className="ml-1 hidden text-xs tabular-nums text-[#606060] dark:text-[#aaaaaa] sm:inline">
+                {formatTime(currentTime)} / {formatTime(duration)}
+              </span>
+            </div>
+
+            {/* Center: Now Playing Metadata */}
+            <div className="flex min-w-0 flex-1 items-center justify-center gap-3">
               <img
                 src={currentTrack.thumbnail}
                 alt={currentTrack.title}
-                className="h-12 w-12 rounded-md object-cover shadow"
+                className="h-11 w-11 shrink-0 rounded-md object-cover shadow-sm"
               />
               <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                <p className="truncate text-sm font-semibold text-[#0f0f0f] dark:text-white">
                   {currentTrack.title}
                 </p>
-                <p className="truncate text-xs text-zinc-500 dark:text-zinc-400">
+                <p className="truncate text-xs text-[#606060] dark:text-[#aaaaaa]">
                   {currentTrack.artist}
                 </p>
               </div>
             </div>
 
-            {/* Playback & Scrubber Controls */}
-            <div className="flex flex-1 flex-col items-center gap-1">
-              <div className="flex items-center gap-4">
-                <button
-                  onClick={onPrev}
-                  disabled={!hasPrev}
-                  className="text-zinc-700 hover:text-black disabled:opacity-30 dark:text-zinc-300 dark:hover:text-white"
-                >
-                  <SkipBack className="h-5 w-5" />
-                </button>
-                <button
-                  onClick={togglePlay}
-                  className="flex h-10 w-10 items-center justify-center rounded-full bg-red-600 text-white shadow hover:bg-red-500"
-                >
-                  {isPlaying ? <Pause className="h-5 w-5" /> : <Play className="ml-0.5 h-5 w-5" />}
-                </button>
-                <button
-                  onClick={onNext}
-                  disabled={!hasNext}
-                  className="text-zinc-700 hover:text-black disabled:opacity-30 dark:text-zinc-300 dark:hover:text-white"
-                >
-                  <SkipForward className="h-5 w-5" />
-                </button>
-              </div>
-
-              <div className="flex w-full max-w-md items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
-                <span>{formatTime(currentTime)}</span>
-                <input
-                  type="range"
-                  min={0}
-                  max={duration || 100}
-                  value={currentTime}
-                  onChange={handleSeek}
-                  className="h-1 flex-1 cursor-pointer accent-red-600"
-                />
-                <span>{formatTime(duration)}</span>
-              </div>
-            </div>
-
-            {/* Volume */}
+            {/* Right: Volume */}
             <div className="hidden items-center justify-end gap-2 sm:flex sm:w-1/3">
               <button
                 onClick={toggleMute}
-                className="text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white"
+                aria-label={isMuted ? 'Unmute' : 'Mute'}
+                className="flex h-9 w-9 items-center justify-center rounded-full text-[#606060] transition hover:bg-black/10 hover:text-[#0f0f0f] dark:text-[#aaaaaa] dark:hover:bg-white/10 dark:hover:text-white"
               >
-                {isMuted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
+                {isMuted ? (
+                  <VolumeX className="h-5 w-5" />
+                ) : (
+                  <Volume2 className="h-5 w-5" />
+                )}
               </button>
               <input
                 type="range"
@@ -212,7 +252,8 @@ export default function AudioPlayer({ currentTrack, onNext, onPrev, hasNext, has
                 max={100}
                 value={isMuted ? 0 : volume}
                 onChange={handleVolume}
-                className="h-1 w-24 cursor-pointer accent-red-600"
+                aria-label="Volume"
+                className="h-1 w-24 cursor-pointer accent-[#0f0f0f] dark:accent-white"
               />
             </div>
           </div>
